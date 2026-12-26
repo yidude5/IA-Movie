@@ -75,6 +75,8 @@ def _safe_label(value):
 class Spider(BaseSpider):
     def init(self, extend=""):
         self.options = {}
+        if isinstance(extend, dict):
+            self.options = extend
         if isinstance(extend, str) and extend.strip():
             try:
                 parsed = json.loads(extend)
@@ -115,13 +117,23 @@ class Spider(BaseSpider):
         try:
             data = self._get_json(url)
         except Exception as error:
+            print("[IA-Movie] search failed:", type(error).__name__, error)
             return {
                 "list": [], "page": max(1, int(pg or 1)), "pagecount": 1,
                 "limit": self.page_size, "total": 0,
                 "msg": "连不上 archive.org（%s），请检查网络或稍后再试" % type(error).__name__,
             }
+        if isinstance(data, (str, bytes)):
+            try:
+                data = json.loads(data)
+            except Exception:
+                data = {}
+        if not isinstance(data, dict):
+            print("[IA-Movie] unexpected API response type:", type(data).__name__)
+            data = {}
         response = data.get("response") or {}
         docs = response.get("docs") or []
+        print("[IA-Movie] query=%s docs=%d numFound=%s" % (query, len(docs), response.get("numFound")))
         if self.strict_license:
             docs = [d for d in docs if self._open_license(d.get("licenseurl"))]
         items = [self._card(d) for d in docs if d.get("identifier")]
