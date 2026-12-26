@@ -89,7 +89,14 @@ class Spider(BaseSpider):
 
     # ---------- 基础请求 ----------
     def _get_json(self, url):
-        return self.net.json(url)
+        try:
+            return self.net.json(url, {
+                "timeout": 20000,
+                "callTimeout": 30000,
+                "headers": {"User-Agent": "IA-TVBox-Spider/1.0"},
+            })
+        except TypeError:
+            return self.net.json(url)
 
     def _search(self, query, pg):
         params = [
@@ -99,12 +106,20 @@ class Spider(BaseSpider):
             ("fl[]", "year"),
             ("fl[]", "creator"),
             ("fl[]", "licenseurl"),
+            ("sort[]", "downloads desc"),
             ("rows", str(self.page_size)),
             ("page", str(max(1, int(pg or 1)))),
             ("output", "json"),
         ]
         url = API + "/advancedsearch.php?" + urlencode(params)
-        data = self._get_json(url)
+        try:
+            data = self._get_json(url)
+        except Exception as error:
+            return {
+                "list": [], "page": max(1, int(pg or 1)), "pagecount": 1,
+                "limit": self.page_size, "total": 0,
+                "msg": "连不上 archive.org（%s），请检查网络或稍后再试" % type(error).__name__,
+            }
         response = data.get("response") or {}
         docs = response.get("docs") or []
         if self.strict_license:
